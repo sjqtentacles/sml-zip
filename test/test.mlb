@@ -1,0 +1,12 @@
+(* Test executable basis: the zip library (which pulls in the vendored
+ * sml-deflate + sml-codec) plus the harness, support, and runner. *)
+$(SML_LIB)/basis/basis.mlb
+../src/zip.mlb
+harness.sml
+support.sml
+test_roundtrip.sml
+test_crc.sml
+test_structure.sml
+test_fixture.sml
+entry.sml
+main.sml

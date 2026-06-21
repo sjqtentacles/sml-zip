@@ -1,0 +1,4 @@
+(* Example basis: the zip library plus the demo program. *)
+$(SML_LIB)/basis/basis.mlb
+../src/zip.mlb
+demo.sml
