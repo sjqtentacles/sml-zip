@@ -1,5 +1,7 @@
 # sml-zip
 
+[![CI](https://github.com/sjqtentacles/sml-zip/actions/workflows/ci.yml/badge.svg)](https://github.com/sjqtentacles/sml-zip/actions/workflows/ci.yml)
+
 Pure Standard ML reader/writer for **PK ZIP archives** (PKWARE APPNOTE) — local
 file headers, a central directory, and an end-of-central-directory record, with
 **store** (method 0) and **deflate** (method 8) compression and **CRC-32**
