@@ -33,9 +33,9 @@ val csv   = #contents (valOf (Zip.find arc "data.csv"))
 - **Read** any ZIP produced by `zip`, `7z`, libarchive, etc.: scans the
   end-of-central-directory record, walks the central directory, follows each
   local file header, inflates deflated entries, and **verifies CRC-32**.
-- **Write** deterministic archives (DOS mod-time/-date fields are zeroed, so the
-  same inputs always yield byte-identical output) with per-entry `Stored` /
-  `Deflated` method selection.
+- **Write** deterministic archives (every entry is dated 1980-01-01 00:00:00, so
+  the same inputs always yield byte-identical output) with per-entry `Stored` /
+  `Deflated` method selection. Names holding UTF-8 are flagged as such.
 - **Pure & portable**: byte-identical results on MLton and Poly/ML.
 - Vendors [`sml-deflate`](https://github.com/sjqtentacles/sml-deflate)
   (RFC 1951 inflate/deflate) and
@@ -66,7 +66,9 @@ val toBytes  : { archive : archive, level : int } -> Word8Vector.vector
 `read` raises `Zip` on a malformed archive (bad signature, truncated record,
 failed inflate, CRC-32 mismatch, or unsupported compression method). `level`
 is the DEFLATE level (0..9) applied to `Deflated` entries; `Stored` entries
-ignore it.
+ignore it. `write` raises `Zip` for what the format cannot represent without
+ZIP64: more than 65535 entries, a name over 65535 bytes, or a size or offset of
+4 GiB.
 
 ## Build & test
 
@@ -77,12 +79,13 @@ make all-tests   # both compilers
 make example     # pack a few of this repo's files into bin/demo.zip and read back
 ```
 
-Both compilers report `64 passed, 0 failed`. The suite covers write→read
+Both compilers report `102 passed, 0 failed`. The suite covers write→read
 round-trips (store + deflate, mixed, empty), CRC-32 placement in the local and
 central headers (plus a tamper-detection check), local-file-header /
 central-directory / end-of-central-directory structure assertions, write
-determinism, and **reading a real `.zip` fixture produced by the system `zip`
-command** (`test/fixtures/sample.zip`) with byte-exact extraction.
+determinism, format limits, out-of-range header fields, and **reading a real
+`.zip` fixture produced by the system `zip` command**
+(`test/fixtures/sample.zip`) with byte-exact extraction.
 
 ## Example
 
@@ -94,12 +97,12 @@ every entry round-trips byte-exact:
 Packed bin/demo.zip:
 
   name            method    orig    ok?
-  README.md       deflate   4266    yes
-  src/zip.sig     deflate   2725    yes
-  Makefile        stored    1907    yes
+  README.md       deflate   4659    yes
+  src/zip.sig     deflate   2972    yes
+  Makefile        stored    1887    yes
   sml.pkg         stored    127     yes
 
-archive size: 5581 bytes for 4 files; all round-trip byte-exact: yes
+archive size: 5861 bytes for 4 files; all round-trip byte-exact: yes
 ```
 
 The resulting `bin/demo.zip` opens in any standard ZIP tool (`unzip -t` passes).
