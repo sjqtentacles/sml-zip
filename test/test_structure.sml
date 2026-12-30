@@ -22,7 +22,7 @@ struct
                  (rd32 (arc, 0) = 0x04034b50)
       val () = Harness.checkInt "lfh method = 0 (store)" (0, rd16 (arc, 0 + 8))
       val () = Harness.checkInt "lfh mod time zeroed" (0, rd16 (arc, 0 + 10))
-      val () = Harness.checkInt "lfh mod date zeroed" (0, rd16 (arc, 0 + 12))
+      val () = Harness.checkInt "lfh mod date = 1980-01-01" (0x21, rd16 (arc, 0 + 12))
       val () = Harness.checkInt "lfh uncompressed size" (Word8Vector.length c1, rd32 (arc, 0 + 22))
       val () = Harness.checkInt "lfh compressed size = uncompressed (stored)"
                  (Word8Vector.length c1, rd32 (arc, 0 + 18))
@@ -63,6 +63,65 @@ struct
       val () = Harness.checkInt "cdh#1 method = 8 (deflate)" (8, rd16 (arc, cdh1 + 10))
       val () = Harness.checkInt "cdh#1 local header offset = lo2"
                  (lo2, rd32 (arc, cdh1 + 42))
+
+      val () = Harness.checkInt "cdh#0 mod time" (0, rd16 (arc, cdOff + 12))
+      val () = Harness.checkInt "cdh#0 mod date = 1980-01-01" (0x21, rd16 (arc, cdOff + 14))
+
+      val _ = Harness.section "UTF-8 name flag (bit 11)"
+      fun flags name =
+        let val z = Z.write { level = 6, entries = [Z.stored (name, vec "x")] }
+        in (rd16 (z, 6), rd16 (z, 30 + String.size name + 1 + 8)) end
+      fun checkFlags label (expected, name) =
+        let val (l, c) = flags name
+        in Harness.checkInt (label ^ " (local)") (expected, l);
+           Harness.checkInt (label ^ " (central)") (expected, c) end
+      val () = checkFlags "ASCII name" (0, "plain.txt")
+      val () = checkFlags "two-byte UTF-8" (0x800, "\195\169.txt")
+      val () = checkFlags "three- and four-byte UTF-8"
+                 (0x800, "\226\130\172\240\159\152\128")
+      val () = checkFlags "CP437 byte" (0, "\130.txt")
+      val () = checkFlags "truncated sequence" (0, "a\226\130")
+      val () = checkFlags "overlong form" (0, "\192\175")
+      val () = checkFlags "surrogate" (0, "\237\160\128")
+      val () = checkFlags "past U+10FFFF" (0, "\244\144\128\128")
+      val () = Harness.checkStringList "UTF-8 name reads back" (["\195\169.txt"],
+                 Z.names (Z.read (Z.write { level = 6,
+                                            entries = [Z.stored ("\195\169.txt", c1)] })))
+
+      val _ = Harness.section "what the format cannot represent"
+      fun raisesZip label f =
+        Harness.check label ((ignore (f ()); false) handle Z.Zip _ => true | _ => false)
+      fun named k = Z.stored (CharVector.tabulate (k, fn _ => #"n"), c1)
+      fun many k = List.tabulate (k, fn _ => Z.stored ("e", vec ""))
+      val () = Harness.checkInt "name of 65535 bytes round-trips" (65535,
+                 String.size (hd (Z.names (Z.read (Z.write { level = 6, entries = [named 65535] })))))
+      val () = raisesZip "name of 65536 bytes"
+                 (fn () => Z.write { level = 6, entries = [named 65536] })
+      val () = Harness.checkInt "65535 entries round-trip" (65535,
+                 List.length (Z.entries (Z.read (Z.write { level = 6, entries = many 65535 }))))
+      val () = raisesZip "65536 entries" (fn () => Z.write { level = 6, entries = many 65536 })
+
+      val _ = Harness.section "32-bit fields near and past 2^31"
+      fun patched (v, at, w) =
+        Word8Vector.mapi
+          (fn (i, b) => if i >= at andalso i < at + 4
+                        then Word8.fromInt (Word32.toInt (Word32.andb
+                               (Word32.>> (w, Word.fromInt (8 * (i - at))), 0wxFF)))
+                        else b) v
+      val emptyEOCD = Z.write { level = 6, entries = [] }
+      val () = List.app
+        (fn w =>
+           (raisesZip ("directory offset 0x" ^ w32hex w)
+              (fn () => Z.read (patched (arc, eocd + 16, w)));
+            raisesZip ("directory offset 0x" ^ w32hex w ^ ", no entries")
+              (fn () => Z.read (patched (emptyEOCD, 16, w)));
+            raisesZip ("compressed size 0x" ^ w32hex w)
+              (fn () => Z.read (patched (arc, cdOff + 20, w)));
+            raisesZip ("uncompressed size 0x" ^ w32hex w)
+              (fn () => Z.read (patched (arc, cdOff + 24, w)));
+            raisesZip ("local header offset 0x" ^ w32hex w)
+              (fn () => Z.read (patched (arc, cdOff + 42, w)))))
+        [0wx7FFFFFFF, 0wx80000000, 0wxFFFFFFFF]
 
       val _ = Harness.section "empty archive structure"
       val emptyArc = Z.write { level = 6, entries = [] }
